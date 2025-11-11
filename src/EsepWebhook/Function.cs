@@ -1,41 +1,47 @@
-using System;
-using System.IO;
-using System.Net.Http;
 using System.Text;
 using Amazon.Lambda.Core;
 using Newtonsoft.Json;
 
+// Assembly attribute to enable the Lambda function's JSON input to be converted into a .NET class.
 [assembly: LambdaSerializer(typeof(Amazon.Lambda.Serialization.SystemTextJson.DefaultLambdaJsonSerializer))]
 
-namespace EsepWebhook
+namespace EsepWebhook;
+
+public class Function
 {
-    public class Function
+    
+    /// <summary>
+    /// A simple function that takes a string and does a ToUpper
+    /// </summary>
+    /// <param name="input"></param>
+    /// <param name="context"></param>
+    /// <returns></returns>
+    public string FunctionHandler(object input, ILambdaContext context)
     {
-        private static readonly HttpClient client = new HttpClient();
+        context.Logger.LogInformation($"FunctionHandler received: {input}");
 
-        public string FunctionHandler(object input, ILambdaContext context)
+        dynamic json = JsonConvert.DeserializeObject<dynamic>(input.ToString());
+
+        // Testing from postman, you can use this code to test the function
+        /*
+        context.Logger.LogInformation($"Body: {json.body}");
+        dynamic body = JsonConvert.DeserializeObject<dynamic>(json.body.ToString());
+        context.Logger.LogInformation($"Issue: {body.issue}");
+        context.Logger.LogInformation($"Html: {body.issue.html_url}");
+        string payload = $"{{'text':'Issue Created: {body.issue.html_url}'}}";
+        */
+        
+        string payload = $"{{'text':'Issue Created: {json.issue.html_url}'}}";
+
+        var client = new HttpClient();
+        var webRequest = new HttpRequestMessage(HttpMethod.Post, Environment.GetEnvironmentVariable("SLACK_URL"))
         {
-            context.Logger.LogLine($"FunctionHandler received: {input}");
-
-            dynamic json = JsonConvert.DeserializeObject<dynamic>(input.ToString());
-            if (json.body != null)
-                json = JsonConvert.DeserializeObject<dynamic>(json.body.ToString());
-
-            string issueUrl = json.issue.html_url;
-            string payload = $"{{\"text\":\"Issue Created: {issueUrl}\"}}";
-
-            string slackUrl = Environment.GetEnvironmentVariable("SLACK_URL");
-
-            var webRequest = new HttpRequestMessage(HttpMethod.Post, slackUrl)
-            {
-                Content = new StringContent(payload, Encoding.UTF8, "application/json")
-            };
-
-            var response = client.Send(webRequest);
-            context.Logger.LogLine($"Slack response: {response.StatusCode}");
-
-            using var reader = new StreamReader(response.Content.ReadAsStream());
-            return reader.ReadToEnd();
-        }
+            Content = new StringContent(payload, Encoding.UTF8, "application/json")
+        };
+    
+        var response = client.Send(webRequest);
+        using var reader = new StreamReader(response.Content.ReadAsStream());
+            
+        return reader.ReadToEnd();
     }
 }
